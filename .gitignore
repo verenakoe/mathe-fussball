@@ -1,0 +1,7 @@
+node_modules/
+dist/
+dist-datei/
+# Schulmaterial und Briefing gehören nicht in dieses öffentliche Repo
+stoff/
+*.HEIC
+*.heic
