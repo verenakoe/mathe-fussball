@@ -5,9 +5,9 @@ export const BALANCE = {
   /** Zusätzliche Chance bei Heimvorteil. */
   heimvorteil: 1,
   /** Chancen des Gegners je Stärke 1 bis 5. */
-  gegnerChancen: [2, 3, 3, 4, 5],
+  gegnerChancen: [3, 4, 5, 6, 7],
   /** Trefferquote des Gegners je Stärke 1 bis 5. */
-  gegnerQuote: [0.35, 0.42, 0.5, 0.58, 0.66],
+  gegnerQuote: [0.5, 0.55, 0.6, 0.66, 0.72],
   /** Aufschlag auf die Trefferquote in der Rückrunde. */
   rueckrunde: 0.1,
   /** Torerwartung in simulierten Partien. */
