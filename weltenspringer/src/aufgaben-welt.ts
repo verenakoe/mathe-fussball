@@ -1,5 +1,5 @@
 /** Eigene Sachaufgaben für Bauwelt und Marktwelt. Jede wird vor dem Anzeigen vom Löser in loeser-welt.ts nachgerechnet. */
-import { f } from '../../src/core/format';
+import { f, zahlwortTeile } from '../../src/core/format';
 import { division, multiplikation } from '../../src/core/schriftlich';
 import type { Aufgabe, Block } from '../../src/core/typen';
 import { Zufall } from '../../src/core/zufall';
@@ -127,9 +127,29 @@ export const schluss = (von: 'eins' | 'viele', zu: 'eins' | 'viele', schwer: boo
   }
 };
 
-export const sachaufgabe: Gen = (z) => {
-  const art = z.zahl(1, 4);
-  if (art === 1) for (;;) {
+/** Addition, Subtraktion oder Runden in einer Sachaufgabe. */
+export const sachLeicht: Gen = (z) => {
+  const art = z.zahl(1, 3);
+  const a = z.zahl(1250, 5600), b = z.zahl(820, a - 150);
+  if (art === 1) return {
+    text: [`Am Vormittag kommen ${f(a)} Leute auf den Markt, am Nachmittag ${f(b)}.`, 'Wie viele Leute sind es zusammen?'], ...zahl(a + b, 'Leute'),
+    loesung: [rechnung(`${f(a)} + ${f(b)}`, a + b, 'Leute'), text(`Antwort: Zusammen sind es ${f(a + b)} Leute.`)],
+  };
+  if (art === 2) return {
+    text: [`Am Vormittag kommen ${f(a)} Leute auf den Markt, am Nachmittag ${f(b)}.`, 'Wie viele Leute kommen am Vormittag mehr als am Nachmittag?'], ...zahl(a - b, 'Leute'),
+    loesung: [rechnung(`${f(a)} − ${f(b)}`, a - b, 'Leute'), text(`Antwort: Am Vormittag kommen ${f(a - b)} Leute mehr.`)],
+  };
+  const [stufe, u, stelle] = z.aus<[string, number, string]>([['Zehner', 10, 'Einerstelle'], ['Hunderter', 100, 'Zehnerstelle'], ['Tausender', 1000, 'Hunderterstelle']]);
+  const n = z.zahl(1012, 9480), ziffer = Math.floor((n % u) / (u / 10)), erg = Math.floor(n / u) * u + (ziffer >= 5 ? u : 0);
+  return {
+    text: [`Am Samstag kommen ${f(n)} Leute auf den Markt. Die Zeitung rundet die Zahl auf ${stufe}.`, 'Welche Zahl steht in der Zeitung?'], ...zahl(erg, 'Leute'),
+    loesung: [text(`Schau auf die ${stelle}: Dort steht ${ziffer}. ${ziffer >= 5 ? 'Ab 5 wird aufgerundet.' : 'Bis 4 wird abgerundet.'}`), text(`${f(n)} ≈ ${f(erg)}`), text(`Antwort: In der Zeitung steht ${f(erg)}.`)],
+  };
+};
+
+/** Doppelstelliges Multiplizieren oder Dividieren in einer Sachaufgabe. */
+export const sachSchwer: Gen = (z) => {
+  if (z.ja(0.5)) for (;;) {
     const a = z.zahl(112, 480), b = z.zahl(12, 36);
     if (b % 10 === 0 || a * b > 10000) continue;
     const [ding, viele] = z.aus([['Kisten', 'Äpfeln'], ['Säcke', 'Erdäpfeln'], ['Steigen', 'Marillen']]);
@@ -139,7 +159,7 @@ export const sachaufgabe: Gen = (z) => {
       loesung: [rechnung(`${a} · ${b}`, a * b, frucht), { art: 'raster', raster: multiplikation(a, b) }, text(`Antwort: Es sind ${f(a * b)} ${frucht}.`)],
     };
   }
-  if (art === 2) for (;;) {
+  for (;;) {
     const d = z.zahl(3, 9), q = z.zahl(112, 1650), t = d * q;
     if (t < 1000 || t > 9999) continue;
     return {
@@ -147,15 +167,6 @@ export const sachaufgabe: Gen = (z) => {
       loesung: [rechnung(`${f(t)} : ${d}`, q, 'Eier'), { art: 'raster', raster: division(t, d) }, text(`Antwort: In jeden Korb kommen ${f(q)} Eier.`)],
     };
   }
-  const a = z.zahl(1250, 5600), b = z.zahl(820, a - 150);
-  if (art === 3) return {
-    text: [`Am Vormittag kommen ${f(a)} Leute auf den Markt, am Nachmittag ${f(b)}.`, 'Wie viele Leute sind es zusammen?'], ...zahl(a + b, 'Leute'),
-    loesung: [rechnung(`${f(a)} + ${f(b)}`, a + b, 'Leute'), text(`Antwort: Zusammen sind es ${f(a + b)} Leute.`)],
-  };
-  return {
-    text: [`Am Vormittag kommen ${f(a)} Leute auf den Markt, am Nachmittag ${f(b)}.`, 'Wie viele Leute kommen am Vormittag mehr als am Nachmittag?'], ...zahl(a - b, 'Leute'),
-    loesung: [rechnung(`${f(a)} − ${f(b)}`, a - b, 'Leute'), text(`Antwort: Am Vormittag kommen ${f(a - b)} Leute mehr.`)],
-  };
 };
 
 export const zweiSchritte: Gen = (z) => {
@@ -165,6 +176,70 @@ export const zweiSchritte: Gen = (z) => {
     return {
       text: [`Die Marktfrau verkauft ${n} ${pl} zu je ${p} Münzen. Für den Stand zahlt sie ${f(g)} Münzen.`, 'Wie viele Münzen bleiben ihr?'], ...zahl(n * p - g, 'Münzen'),
       loesung: [rechnung(`${n} · ${p}`, n * p, 'Münzen'), { art: 'raster', raster: multiplikation(n, p) }, rechnung(`${f(n * p)} − ${f(g)}`, n * p - g, 'Münzen'), text(`Antwort: Ihr bleiben ${f(n * p - g)} Münzen.`)],
+    };
+  }
+};
+
+/* ---------- Wolkenwelt: Stellenwert, Nachbarzahlen, Vergleichen ---------- */
+
+const ohne = (wert: number): Pick<Aufgabe, 'eingabe' | 'antwort'> => ({ eingabe: { art: 'zahlen', felder: [{}] }, antwort: { art: 'zahlen', werte: [{ wert }] } });
+const STELLEN: [string, number, string][] = [['T', 1000, 'Tausender'], ['H', 100, 'Hunderter'], ['Z', 10, 'Zehner'], ['E', 1, 'Einer']];
+
+export const stellenwert: Gen = (z) => {
+  const n = z.zahl(1001, 9999);
+  if (z.ja(0.4)) {
+    const wort = zahlwortTeile(n).join('');
+    return {
+      text: ['Schreibe als Zahl:', wort], ...ohne(n),
+      loesung: [text(zahlwortTeile(n).join(' + ')), text(`${wort} = ${f(n)}`)],
+    };
+  }
+  if (z.ja(0.35)) {
+    // Zerlegen wie im Buch: 4 503 = 4 T 5 H 0 Z 3 E. Gefragt ist eine Stelle.
+    const [k, w, name] = z.aus(STELLEN), zf = Math.floor(n / w) % 10;
+    const alle = STELLEN.map(([kk, ww]) => `${Math.floor(n / ww) % 10} ${kk}`).join(' ');
+    return {
+      text: [`Welche Ziffer steht an der ${name}stelle von ${f(n)}?`], ...ohne(zf),
+      loesung: [text(`${f(n)} = ${alle}`), text(`An der ${name}stelle (${k}) steht ${zf}.`)],
+    };
+  }
+  const teile = STELLEN.map(([k, w]) => ({ k, w, zf: Math.floor(n / w) % 10 })).filter((t) => t.zf > 0);
+  const gemischt = z.ja(0.6) ? z.mische(teile) : teile;
+  return {
+    text: ['Welche Zahl ist das?', gemischt.map((t) => `${t.zf} ${t.k}`).join(', ')], ...ohne(n),
+    loesung: [text('T = Tausender, H = Hunderter, Z = Zehner, E = Einer'), rechnung(teile.map((t) => f(t.zf * t.w)).join(' + '), n)],
+  };
+};
+
+export const nachbar: Gen = (z) => {
+  const art = z.zahl(1, 3);
+  if (art === 1) {
+    const vor = z.ja(0.5);
+    const n = z.aus([z.zahl(2, 9) * 1000, z.zahl(11, 99) * 100, z.zahl(101, 999) * 10]) - (vor ? 0 : 1);
+    return {
+      text: [`Wie heißt der ${vor ? 'Vorgänger' : 'Nachfolger'} von ${f(n)}?`], ...ohne(vor ? n - 1 : n + 1),
+      loesung: [text(vor ? 'Der Vorgänger ist um 1 kleiner.' : 'Der Nachfolger ist um 1 größer.'), rechnung(`${f(n)} ${vor ? '−' : '+'} 1`, vor ? n - 1 : n + 1)],
+    };
+  }
+  if (art === 2) for (;;) {
+    const [, u, name] = z.aus(STELLEN.slice(0, 3)), vor = z.ja(0.5), n = z.zahl(1012, 9890);
+    if (n % u === 0) continue;
+    const unten = Math.floor(n / u) * u, erg = vor ? unten : unten + u;
+    if (erg > 10000) continue;
+    return {
+      text: [`Welcher ${name} kommt direkt ${vor ? 'vor' : 'nach'} ${f(n)}?`], ...ohne(erg),
+      loesung: [text(`${f(n)} liegt zwischen ${f(unten)} und ${f(unten + u)}.`), text(`Der ${name} ${vor ? 'davor' : 'danach'} ist ${f(erg)}.`)],
+    };
+  }
+  for (;;) {
+    const zf = z.mische([z.zahl(1, 9), z.zahl(0, 9), z.zahl(0, 9), z.zahl(1, 9)]);
+    const zahlen = [...new Set(Array.from({ length: 8 }, () => Number(z.mische(zf).join(''))).filter((x) => x >= 1000))].slice(0, 4);
+    if (zahlen.length < 4) continue;
+    const gross = z.ja(0.5), erg = gross ? Math.max(...zahlen) : Math.min(...zahlen);
+    const sortiert = [...zahlen].sort((a, b) => a - b);
+    return {
+      text: [`Welche Zahl ist die ${gross ? 'größte' : 'kleinste'}?`, zahlen.map(f).join(', ')], ...ohne(erg),
+      loesung: [text('Vergleiche zuerst die Tausender, dann die Hunderter, dann die Zehner.'), text(sortiert.map(f).join(' < ')), text(`Die ${gross ? 'größte' : 'kleinste'} Zahl ist ${f(erg)}.`)],
     };
   }
 };

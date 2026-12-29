@@ -3,7 +3,7 @@ import { chance, istRichtig } from '../../src/core/aufgaben';
 import { f } from '../../src/core/format';
 import type { Antwort, Aufgabe, Rechenart } from '../../src/core/typen';
 import { Zufall, ableiten } from '../../src/core/zufall';
-import { schluss, sachaufgabe, umfangQuadrat, umfangRechteck, umfangZusatz, umkehr, umkehrGemischt, zweiSchritte, type Roh } from './aufgaben-welt';
+import { nachbar, sachLeicht, sachSchwer, schluss, stellenwert, umfangQuadrat, umfangRechteck, umfangZusatz, umkehr, umkehrGemischt, zweiSchritte, type Roh } from './aufgaben-welt';
 import { GEHEIM, type Taste, type WeltId } from './level';
 import { pruefeWelt } from './loeser-welt';
 
@@ -12,7 +12,7 @@ export interface Wolken { n: number; richtig: number; marken: { i: number; text:
 export interface RaumAufgabe { aufgabe: Aufgabe; wolken?: Wolken }
 
 /** Sucht in den geprüften Aufgaben des Fußballspiels die erste, die passt. */
-function finde(typ: 'klecks' | 'strahl' | 'runden' | 'laengen' | 'kopf' | 'raetsel', schuss: 'elfer' | 'weit', startwert: number, passt: (a: Aufgabe) => boolean = () => true): Aufgabe {
+function finde(typ: 'klecks' | 'strahl' | 'runden' | 'laengen' | 'kopf' | 'raetsel' | 'begriffe', schuss: 'elfer' | 'weit', startwert: number, passt: (a: Aufgabe) => boolean = () => true): Aufgabe {
   for (let i = 0; i < 600; i++) {
     const a = chance(typ, schuss, ableiten(startwert, i));
     if (passt(a)) return a;
@@ -31,7 +31,10 @@ function eigene(gen: (z: Zufall) => Roh, startwert: number): Aufgabe {
 }
 
 const klecks = (op: Rechenart) => (s: number): RaumAufgabe => ({ aufgabe: finde('klecks', op === 'add' || op === 'sub' ? 'elfer' : 'weit', s, (a) => a.raster!.op === op) });
-const fertig = (typ: 'laengen' | 'kopf' | 'raetsel', schuss: 'elfer' | 'weit') => (s: number): RaumAufgabe => ({ aufgabe: finde(typ, schuss, s, (a) => a.eingabe.art === 'zahlen') });
+const fertig = (typ: 'laengen' | 'kopf' | 'raetsel' | 'begriffe', schuss: 'elfer' | 'weit', passt: (a: Aufgabe) => boolean = () => true) => (s: number): RaumAufgabe => ({ aufgabe: finde(typ, schuss, s, (a) => a.eingabe.art === 'zahlen' && passt(a)) });
+/** Wählt je Durchgang eine von mehreren Aufgabenarten, damit über mehrere Runden alles vorkommt. */
+const eine = (...wahl: ((s: number) => RaumAufgabe)[]) => (s: number): RaumAufgabe => wahl[s % wahl.length](s);
+const KETTE = /^Du erhältst meine Zahl/;
 const selbst = (gen: (z: Zufall) => Roh) => (s: number): RaumAufgabe => ({ aufgabe: eigene(gen, s) });
 
 /** Zahlenstrahl: Die geprüfte Ableseaufgabe wird umgedreht. Die Zahl ist gegeben, die Wolke darüber gesucht. */
@@ -53,11 +56,22 @@ const runden = (stufe: 'Zehner' | 'Hunderter' | 'Tausender') => (s: number): Rau
   const a = finde('runden', stufe === 'Tausender' ? 'weit' : 'elfer', s, (x) => x.eingabe.art === 'zahlen' && x.text[0].endsWith(`auf ${stufe}.`));
   const u = { Zehner: 10, Hunderter: 100, Tausender: 1000 }[stufe], wert = (a.antwort as { werte: { wert: number }[] }).werte[0].wert;
   const zahl = Number(a.text[0].replace(/\u202f/g, '').match(/\d+/)![0]), von = Math.floor(zahl / (10 * u)) * 10 * u;
-  const werte = Array.from({ length: 11 }, (_, i) => von + i * u);
+  return rundenRaum(a, a.text[0], Array.from({ length: 11 }, (_, i) => von + i * u), wert);
+};
+function rundenRaum(a: Aufgabe, frage: string, werte: number[], wert: number): RaumAufgabe {
   return {
-    aufgabe: { ...a, text: [a.text[0], 'Spring gegen die Wolke über der gerundeten Zahl.'], eingabe: { art: 'wahl', optionen: werte.map(f), mehrfach: false }, antwort: { art: 'wahl', idx: [werte.indexOf(wert)] } },
-    wolken: { n: 11, richtig: werte.indexOf(wert), marken: werte.map((v, i) => ({ i, text: f(v) })) },
+    aufgabe: { ...a, text: [frage, 'Spring gegen die Wolke über der gerundeten Zahl.'], eingabe: { art: 'wahl', optionen: werte.map(f), mehrfach: false }, antwort: { art: 'wahl', idx: [werte.indexOf(wert)] } },
+    wolken: { n: werte.length, richtig: werte.indexOf(wert), marken: werte.map((v, i) => ({ i, text: f(v) })) },
   };
+}
+/** Runden auf Zehntausender: Auf dem Strahl von 0 bis 10 000 passen nur die beiden Enden. */
+const rundenZT = (s: number): RaumAufgabe => {
+  const z = new Zufall(s), n = z.zahl(1012, 9890), stelle = Math.floor(n / 1000), wert = stelle >= 5 ? 10000 : 0;
+  const a: Aufgabe = {
+    typ: 'runden', startwert: s, titel: '', text: [], eingabe: { art: 'wahl', optionen: [], mehrfach: false }, antwort: { art: 'wahl', idx: [] },
+    loesung: [{ art: 'text', text: `Schau auf die Tausenderstelle: Dort steht ${stelle}. ${stelle >= 5 ? 'Ab 5 wird aufgerundet.' : 'Bis 4 wird abgerundet.'}` }, { art: 'text', text: `${f(n)} ≈ ${f(wert)}` }],
+  };
+  return rundenRaum(a, `Runde ${f(n)} auf Zehntausender.`, Array.from({ length: 11 }, (_, i) => i * 1000), wert);
 };
 
 export interface Welt {
@@ -69,27 +83,30 @@ export interface Welt {
 }
 export const WELTEN: Record<WeltId, Welt> = {
   tinte: {
-    id: 'tinte', name: 'Tintenhöhle', stoff: 'Schriftliches Rechnen',
+    id: 'tinte', name: 'Tintenhöhle', stoff: 'Schriftliches Rechnen, Fachbegriffe, Zahlenrätsel',
     geschichte: 'Die Tinte hat Ziffern in den Rechnungen verdeckt. Finde sie, dann wird die Höhle wieder bunt.',
-    raeume: [['add', klecks('add')], ['sub', klecks('sub')], ['mul', klecks('mul')], ['div', klecks('div')], ['mul', klecks('mul')], ['div', klecks('div')], ['raetsel', fertig('raetsel', 'weit')]],
-    arten: [['add', 'Addition'], ['sub', 'Subtraktion'], ['mul', 'Multiplikation'], ['div', 'Division'], ['raetsel', 'Zahlenrätsel']],
+    raeume: [['add', klecks('add')], ['sub', klecks('sub')], ['mul', klecks('mul')], ['div', klecks('div')], ['begriffe', fertig('begriffe', 'weit')],
+      ['raetsel', eine(fertig('raetsel', 'elfer'), fertig('raetsel', 'weit', (a) => !KETTE.test(a.text[0])))], ['raetsel', fertig('raetsel', 'weit', (a) => KETTE.test(a.text[0]))]],
+    arten: [['add', 'Addition'], ['sub', 'Subtraktion'], ['mul', 'Multiplikation'], ['div', 'Division'], ['begriffe', 'Fachbegriffe'], ['raetsel', 'Zahlenrätsel']],
   },
   wolken: {
-    id: 'wolken', name: 'Wolkenwelt', stoff: 'Zahlenstrahl, Runden, Kopfrechnen',
+    id: 'wolken', name: 'Wolkenwelt', stoff: 'Zahlenstrahl, Runden, Stellenwert, Nachbarzahlen, Kopfrechnen',
     geschichte: 'Über jedem Strich des Zahlenstrahls hängt eine Wolke. Spring gegen die richtige.',
-    raeume: [['strahl', strahl('elfer')], ['runden', runden('Zehner')], ['strahl', strahl('weit')], ['runden', runden('Hunderter')], ['runden', runden('Tausender')], ['kopf', fertig('kopf', 'elfer')], ['kopf', fertig('kopf', 'weit')]],
-    arten: [['strahl', 'Zahlenstrahl'], ['runden', 'Runden'], ['kopf', 'Kopfrechnen']],
+    raeume: [['strahl', eine(strahl('weit'), strahl('elfer'), strahl('weit'))], ['runden', eine(runden('Zehner'), runden('Hunderter'))], ['stellen', selbst(stellenwert)],
+      ['runden', eine(runden('Tausender'), rundenZT, runden('Tausender'))], ['nachbar', selbst(nachbar)], ['kopf', fertig('kopf', 'elfer')], ['kopf', fertig('kopf', 'weit')]],
+    arten: [['strahl', 'Zahlenstrahl'], ['runden', 'Runden'], ['stellen', 'Stellenwert, Zahlwort'], ['nachbar', 'Nachbarzahlen, Vergleichen'], ['kopf', 'Kopfrechnen']],
   },
   bau: {
     id: 'bau', name: 'Bauwelt', stoff: 'Längenmaße, Umfang, Umkehraufgaben',
     geschichte: 'Auf der Baustelle muss jedes Maß stimmen. Rechne nach, dann geht es weiter.',
-    raeume: [['laengen', fertig('laengen', 'elfer')], ['umfang', selbst(umfangRechteck)], ['laengen', fertig('laengen', 'weit')], ['umfang', selbst(umfangQuadrat)], ['umkehr', selbst(umkehr)], ['umkehr', selbst(umkehrGemischt)], ['umfang', selbst(umfangZusatz)]],
+    raeume: [['laengen', fertig('laengen', 'elfer')], ['umfang', eine(selbst(umfangRechteck), selbst(umfangQuadrat))], ['laengen', fertig('laengen', 'weit')], ['umfang', selbst(umfangZusatz)], ['umkehr', selbst(umkehr)], ['umkehr', selbst(umkehrGemischt)], ['umfang', selbst(umfangZusatz)]],
     arten: [['laengen', 'Längenmaße'], ['umfang', 'Umfang'], ['umkehr', 'Umkehraufgabe']],
   },
   markt: {
     id: 'markt', name: 'Marktwelt', stoff: 'Schlussrechnung, Sachaufgaben',
     geschichte: 'Am Markt wird gerechnet: Was kostet eines, was kosten viele? Der richtige Betrag öffnet den Weg.',
-    raeume: [['schluss', selbst(schluss('eins', 'viele', false))], ['schluss', selbst(schluss('viele', 'eins', false))], ['schluss', selbst(schluss('viele', 'viele', false))], ['schluss', selbst(schluss('viele', 'eins', true))], ['schluss', selbst(schluss('viele', 'viele', true))], ['sach', selbst(sachaufgabe)], ['sach', selbst(zweiSchritte)]],
+    raeume: [['schluss', selbst(schluss('eins', 'viele', false))], ['schluss', selbst(schluss('viele', 'eins', false))], ['schluss', selbst(schluss('viele', 'viele', false))], ['sach', selbst(sachLeicht)],
+      ['schluss', eine(selbst(schluss('viele', 'viele', true)), selbst(schluss('viele', 'eins', true)), selbst(schluss('eins', 'viele', true)))], ['sach', selbst(sachSchwer)], ['sach', selbst(zweiSchritte)]],
     arten: [['schluss', 'Schlussrechnung'], ['sach', 'Sachaufgabe']],
   },
 };

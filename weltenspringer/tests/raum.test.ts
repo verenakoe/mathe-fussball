@@ -14,7 +14,6 @@ const FUSSBALL = /Zuschauer|Rücken|Transfer|Tor\b|Spiel|Stadion|Trikot|Fan|€/
 
 describe('Rechenräume', () => {
   for (const welt of WELT_IDS) it(`${welt}: 150 Durchgänge, vom Löser geprüft und mit den Blöcken lösbar`, () => {
-    const eigen = welt === 'bau' || welt === 'markt';
     for (let s = 1; s <= 150; s++) for (let k = 0; k <= GEHEIM; k++) {
       const ra = aufgabeFuer(welt, s, k), a = ra.aufgabe;
       const text = a.text.join(' ');
@@ -28,12 +27,14 @@ describe('Rechenräume', () => {
         for (const m of w.marken) expect(wert(m.i)).toBe(glatt(m.text));
         expect(wert(w.n - 1)).toBeLessThanOrEqual(10000);
         let passend: number[];
-        const rund = text.match(/Runde ([\d\u202f]+) auf (Zehner|Hunderter|Tausender)/);
+        const rund = text.match(/Runde ([\d\u202f]+) auf (Zehner|Hunderter|Tausender|Zehntausender)/);
         if (rund) {
-          const n = glatt(rund[1]), ab = Array.from({ length: w.n }, (_, i) => Math.abs(wert(i) - n)), min = Math.min(...ab);
-          expect(schritt).toBe({ Zehner: 10, Hunderter: 100, Tausender: 1000 }[rund[2]]);
-          // nächste Marke, bei gleichem Abstand die größere
-          passend = [ab.lastIndexOf(min)];
+          const n = glatt(rund[1]), u = { Zehner: 10, Hunderter: 100, Tausender: 1000, Zehntausender: 10000 }[rund[2]]!;
+          // nächstes Vielfaches der Stufe, bei gleichem Abstand das größere. Es muss als Wolke vorkommen.
+          const ziel = n - (n % u) + (n % u >= u / 2 ? u : 0);
+          expect(u % schritt).toBe(0);
+          passend = Array.from({ length: w.n }, (_, i) => i).filter((i) => wert(i) === ziel);
+          expect(wert(0)).toBeLessThanOrEqual(n); expect(wert(w.n - 1)).toBeGreaterThanOrEqual(n);
         } else {
           const n = glatt(text.match(/über der Zahl ([\d\u202f]+)\./)![1]);
           passend = Array.from({ length: w.n }, (_, i) => i).filter((i) => wert(i) === n);
@@ -44,7 +45,7 @@ describe('Rechenräume', () => {
         expect(r.waehle(w.richtig)).toBe('richtig');
         continue;
       }
-      expect(eigen && (k === 1 || k > 2 || welt === 'markt') ? pruefeWelt(a) : pruefe(a)).toBeNull();
+      expect(a.typ === 'sachaufgabe' ? pruefeWelt(a) : pruefe(a)).toBeNull();
       const [wert] = loesung(r);
       if (a.eingabe.art === 'zahlen') { expect(wert).toBeGreaterThanOrEqual(0); expect(wert).toBeLessThanOrEqual(10000); }
       expect(r.druecke('ok')).toBe('unvollstaendig');
@@ -54,8 +55,40 @@ describe('Rechenräume', () => {
     }
   }, 120000);
   it('Tintenhöhle behält ihre Rechenarten', () => {
-    for (let s = 1; s <= 20; s++) expect(WELTEN.tinte.raeume.slice(0, 6).map((_, k) => aufgabeFuer('tinte', s, k).aufgabe.raster!.op)).toEqual(['add', 'sub', 'mul', 'div', 'mul', 'div']);
+    for (let s = 1; s <= 20; s++) expect(WELTEN.tinte.raeume.slice(0, 4).map((_, k) => aufgabeFuer('tinte', s, k).aufgabe.raster!.op)).toEqual(['add', 'sub', 'mul', 'div']);
   });
+  it('der Übungsplan der Lehrerin ist abgedeckt, ohne den versteckten Raum', () => {
+    // Text aller Pflichträume über 60 Durchgänge
+    const texte: Record<string, string> = {};
+    const arten = new Set<string>();
+    for (const welt of WELT_IDS) for (let s = 1; s <= 60; s++) for (let k = 0; k < GEHEIM; k++) {
+      const art = WELTEN[welt].raeume[k][0];
+      arten.add(art);
+      texte[art] = (texte[art] ?? '') + ' ' + aufgabeFuer(welt, s, k).aufgabe.text.join(' ');
+    }
+    const plan: [string, string, RegExp[]][] = [
+      ['4 schriftliche Grundrechnungsarten', 'add sub mul div', []],
+      ['doppelstelliges Multiplizieren', 'mul', []],
+      ['Fachbegriffe', 'begriffe', [/Summand/, /Summe/, /Minuend/, /Subtrahend/, /Differenz/, /Faktor/, /Produkt/, /Dividend/, /Divisor/, /Quotient/]],
+      ['Zahlenrätsel', 'raetsel', [/Ich denke mir eine Zahl/, /Unterschied/, /Quotienten/]],
+      ['Sachaufgaben zu allen 4 Grundrechnungsarten', 'sach', [/zusammen/, /mehr als/, /mit je/, /gleichmäßig/]],
+      ['Zahlenstrahl, auch Schritte erkennen', 'strahl', [/Ein Schritt ist/, /wie groß ein Schritt ist/]],
+      ['Stellenwert', 'stellen', [/\d T/, /Schreibe als Zahl/, /Welche Ziffer steht an der/]],
+      ['einfache Kopfrechnungen', 'kopf', []],
+      ['Nachbarzahlen, vergleichen', 'nachbar', [/Vorgänger/, /Nachfolger/, /Hunderter kommt direkt/, /größte/, /kleinste/]],
+      ['Runden auf Z, H, T, ZT, dazu Sachaufgaben', 'runden sach', [/auf Zehner\./, /auf Hunderter\./, /auf Tausender\./, /auf Zehntausender\./, /Zeitung rundet/]],
+      ['Umfang von Rechteck und Quadrat, Sachaufgaben', 'umfang', [/lang und \d+ m breit/, /quadratische/, /doppelt|dreifach/, /keinen Zaun/, /1 m Zaun kostet/]],
+      ['Umkehraufgaben', 'umkehr', [/Wie breit ist er/, /Wie lang ist er/, /Wie lang ist eine Seite/, /\d m \d dm/]],
+      ['Umwandeln von Längenmaßen', 'laengen', [/mm/, /cm/, /dm/, /km/]],
+      ['Schlussrechnung in drei Richtungen', 'schluss', [/^ ?1 .+ kostet .+ Wie viel kosten/m, /kosten \d+ Münzen\. Wie viel kostet 1 /, /kosten [\d\u202f]+ Münzen\. Wie viel kosten \d/]],
+    ];
+    for (const [zeile, art, muster] of plan) {
+      const alle = art.split(' ');
+      for (const a of alle) expect(arten.has(a), `${zeile}: ${a}`).toBe(true);
+      const t = alle.map((a) => texte[a]).join(' ');
+      for (const m of muster) expect(m.test(t), `${zeile}: ${m}`).toBe(true);
+    }
+  }, 60000);
   it('jede Statistikzeile kommt in ihrer Welt vor', () => {
     for (const w of Object.values(WELTEN)) expect(new Set(w.raeume.map((r) => r[0]))).toEqual(new Set(w.arten.map((a) => a[0])));
   });
