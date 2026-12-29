@@ -1,5 +1,5 @@
 /** Bewegung der Figur. Rein rechnerisch, ohne Bildschirm, damit Tests das Level durchspielen können. */
-import { BODEN, HOEHE, RAUM_BREITE, TASTEN, TASTE_Y, TUER_OBEN, tasteX, type Fahrend, type Level } from './level';
+import { BODEN, HOEHE, RAUM_BREITE, TASTE_Y, TUER_OBEN, ziffernBloecke, type Bloecke, type Fahrend, type Level } from './level';
 
 /** Stellschrauben für das Sprunggefühl. */
 export const GEFUEHL = {
@@ -50,17 +50,18 @@ const E = 1e-6;
 
 interface Kasten { x0: number; x1: number; y0: number; y1: number; raum?: number; taste?: number }
 /** Türen und Ziffernblöcke in der Nähe. */
-function kaesten(l: Level, offen: readonly boolean[], x: number): Kasten[] {
+function kaesten(l: Level, offen: readonly boolean[], x: number, bloecke: (raum: number) => Bloecke): Kasten[] {
   const k: Kasten[] = [];
   l.raeume.forEach((r, i) => {
     if (x < r - 2 || x > r + RAUM_BREITE + 2) return;
     if (!offen[i]) k.push({ x0: r + RAUM_BREITE - 1, x1: r + RAUM_BREITE, y0: TUER_OBEN, y1: BODEN });
-    TASTEN.forEach((_, n) => { const tx = tasteX(r, n); k.push({ x0: tx, x1: tx + 1, y0: TASTE_Y, y1: TASTE_Y + 1, raum: i, taste: n }); });
+    const bl = bloecke(i);
+    bl.x.forEach((tx, n) => k.push({ x0: tx, x1: tx + bl.b, y0: TASTE_Y, y1: TASTE_Y + 1, raum: i, taste: n }));
   });
   return k;
 }
 
-export function schritt(l: Level, f: Figur, s: Steuerung, t: number, offen: readonly boolean[], melde: (e: Ereignis) => void = () => {}) {
+export function schritt(l: Level, f: Figur, s: Steuerung, t: number, offen: readonly boolean[], melde: (e: Ereignis) => void = () => {}, bloecke: (raum: number) => Bloecke = (i) => ziffernBloecke(l.raeume[i])) {
   const G = GEFUEHL;
   if (f.wolke) {
     f.wolke.t += DT / G.wolke;
@@ -93,7 +94,7 @@ export function schritt(l: Level, f: Figur, s: Steuerung, t: number, offen: read
   f.gehalten = s.sprung;
   f.vy = Math.min(G.maxFall, f.vy + (f.vy < 0 ? G.schwerkraft : G.fallen) * DT);
 
-  const kisten = kaesten(l, offen, f.x);
+  const kisten = kaesten(l, offen, f.x, bloecke);
   const h = FIGUR_B / 2;
   // Waagrecht
   f.x += f.vx * DT;

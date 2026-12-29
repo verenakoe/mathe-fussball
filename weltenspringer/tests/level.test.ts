@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BODEN, LEVEL as L, RAUM_BREITE } from '../src/level';
+import { BODEN, LEVELS, RAUM_BREITE } from '../src/level';
+
+const L = LEVELS.tinte;
 import { DT, neueFigur, schritt } from '../src/physik';
 
 const ALLE_OFFEN = L.raeume.map(() => true);

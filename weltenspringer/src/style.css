@@ -18,6 +18,7 @@ p { margin: 0; }
 @media (hover: hover) and (pointer: fine) { .pad, .sprung { opacity: .35; } }
 
 /* Anzeige */
+.anzeige .klein { min-height: 44px; }
 .anzeige { position: absolute; top: max(10px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-weight: 700; }
 .wert, .klein { display: flex; align-items: center; gap: 6px; padding: 3px 12px 3px 8px; border-radius: 99px; background: #fffffff0; border: 3px solid var(--tinte); min-height: 40px; }
 .klein { padding: 3px 16px; min-height: 48px; font-weight: 700; box-shadow: 0 3px 0 var(--tinte); }
@@ -35,6 +36,11 @@ p { margin: 0; }
 .knopf:active, .klein:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--tinte); } .knopf.zweit { background: #fff; }
 button:focus-visible { outline: 4px solid #12abc4; outline-offset: 3px; }
 
+.angaben { display: grid; gap: 2px; } .angabe.riesig { font-size: clamp(26px, 4vw, 38px); font-weight: 700; text-align: center; }
+.mitskizze { display: flex; align-items: center; gap: 14px; } .skizze { width: clamp(190px, 27vw, 280px); flex: none; }
+.skizze .rand { fill: #eef3ff; stroke: var(--tinte); stroke-width: 3; } .skizze .offen { stroke: var(--rot); stroke-width: 3; stroke-dasharray: 7 6; fill: none; } .skizze text { font: 700 23px Andika, sans-serif; fill: var(--tinte); text-anchor: middle; } .skizze text.links { text-anchor: start; }
+.eingabe { display: flex; align-items: baseline; gap: 8px; } .einheit { font-size: 24px; font-weight: 700; }
+
 /* Kästchenraster wie im Schulheft */
 .heft { padding: 2px; max-width: 100%; }
 .raster { --k2: var(--k); display: grid; width: max-content; grid-template: repeat(var(--reihen), var(--k2)) / repeat(var(--spalten), var(--k2)); padding: calc(var(--k2) / 2); background: linear-gradient(var(--linie) 1px, transparent 1px) 0 calc(var(--k2) / 2) / var(--k2) var(--k2), linear-gradient(90deg, var(--linie) 1px, transparent 1px) calc(var(--k2) / 2) 0 / var(--k2) var(--k2), #fff; box-shadow: inset 0 0 0 1px var(--linie); }
@@ -48,10 +54,19 @@ button:focus-visible { outline: 4px solid #12abc4; outline-offset: 3px; }
 .klecks.aktiv svg { stroke: var(--gelb); stroke-width: 12; paint-order: stroke; animation: puls 1s ease-in-out infinite alternate; }
 @keyframes puls { to { transform: scale(1.12); } }
 
+/* Weltenauswahl */
+.welten { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.weltkarte { display: grid; gap: 3px; align-content: start; text-align: left; min-height: 150px; padding: 12px 14px; border: 4px solid var(--tinte); border-radius: 18px; box-shadow: 0 5px 0 var(--tinte); background: var(--w); }
+.weltkarte:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--tinte); }
+.weltkarte strong { font: 800 23px/1.1 Grandstander, sans-serif; } .weltkarte .nr { font-size: 13px; font-weight: 700; } .weltkarte .stoff { font-size: 15px; line-height: 1.25; } .weltkarte .zustand { margin-top: 6px; font-size: 13px; font-weight: 700; line-height: 1.2; }
+.weltkarte.tinte { --w: #d9d2ff; } .weltkarte.wolken { --w: #c5e6ff; } .weltkarte.bau { --w: #ffdfa6; } .weltkarte.markt { --w: #cdeeaa; }
+tr.gruppe th { text-align: left; padding-top: 12px; font: 800 16px Grandstander, sans-serif; color: var(--stift); border-bottom-color: var(--stift); }
+@media (max-width: 760px) { .welten { grid-template-columns: repeat(2, minmax(0, 1fr)); } .weltkarte { min-height: 0; } }
+
 /* Tafeln */
 .blende { position: absolute; inset: 0; display: none; place-items: center; padding: 16px; background: #2a215099; overflow: auto; touch-action: pan-y; }
 .blende.offen { display: grid; }
-.tafel { display: flex; flex-direction: column; gap: 14px; width: min(820px, 100%); max-height: 100%; overflow: auto; padding: clamp(16px, 3vw, 30px); background: #fffdf6; border: 5px solid var(--tinte); border-radius: 26px; box-shadow: 0 10px 0 var(--tinte); touch-action: pan-y; }
+.tafel { display: flex; flex-direction: column; gap: 14px; width: min(900px, 100%); max-height: 100%; overflow: auto; padding: clamp(16px, 3vw, 30px); background: #fffdf6; border: 5px solid var(--tinte); border-radius: 26px; box-shadow: 0 10px 0 var(--tinte); touch-action: pan-y; }
 .unter { font: 700 22px/1.1 Grandstander, sans-serif; color: var(--stift); margin-top: -8px; }
 .regeln { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; } .reihe { display: flex; flex-wrap: wrap; gap: 12px; }
 .scroll { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-size: 16px; } th, td { padding: 6px 8px; text-align: right; border-bottom: 2px solid #e6e2f5; } th:first-child { text-align: left; } thead th { font-size: 13px; vertical-align: bottom; line-height: 1.15; }

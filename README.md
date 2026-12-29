@@ -6,14 +6,22 @@ Ein Lernspiel für den Browser: Mathematik der 4. Klasse Volksschule (Österreic
 - Läuft nach dem ersten Laden auch offline.
 - Alle Aufgaben werden erzeugt und vor dem Anzeigen von einem unabhängigen Löser geprüft.
 
-## Weltenspringer (Prototyp)
+## Weltenspringer
 
-Ein zweites Spiel aus demselben Stoff liegt im Ordner `weltenspringer/` und erscheint unter dem Pfad `/weltenspringer/`: ein Jump-and-Run ohne Gefahren. Fertig ist die erste Welt, die Tintenhöhle mit schriftlichem Rechnen.
+Ein zweites Spiel aus demselben Stoff liegt im Ordner `weltenspringer/` und erscheint unter dem Pfad `/weltenspringer/`: ein Jump-and-Run ohne Gefahren mit vier Welten.
 
-- Die Aufgaben kommen aus den Generatoren des Fußballspiels und laufen durch denselben Löser.
-- `weltenspringer/src/level.ts`: Aufbau der Höhle. `physik.ts`: Bewegung, mit den Stellschrauben für das Sprunggefühl in `GEFUEHL`.
+| Welt | Stoff | Eingabe |
+|---|---|---|
+| Tintenhöhle | schriftliches Rechnen, Zahlenrätsel | Ziffernblöcke füllen die Kleckse |
+| Wolkenwelt | Zahlenstrahl, Runden, Kopfrechnen | Sprung gegen die Wolke über der richtigen Zahl |
+| Bauwelt | Längenmaße, Umfang, Umkehraufgaben | Ziffernblöcke |
+| Marktwelt | Schlussrechnung, Sachaufgaben | Ziffernblöcke |
+
+- Aufgaben aus dem Fußballspiel (Kleckse, Zahlenstrahl, Runden, Längenmaße, Kopfrechnen, Zahlenrätsel) laufen durch dessen Löser.
+- Die eigenen Aufgaben für Bauwelt und Marktwelt stehen in `weltenspringer/src/aufgaben-welt.ts`. Ihr unabhängiger Löser in `loeser-welt.ts` liest nur den Text und prüft jede Aufgabe vor dem Anzeigen.
+- `level.ts`: Aufbau der Welten. `physik.ts`: Bewegung, mit den Stellschrauben für das Sprunggefühl in `GEFUEHL`. `raum.ts`: welche Aufgabe in welchem Raum liegt.
 - Die Tests spielen jede Strecke mit der echten Physik durch und prüfen, dass Rechenraum, Tropfen und Sterne erreichbar sind.
-- Eigener Spielstand und eigener Offline-Speicher. Das Fußballspiel bleibt davon unberührt.
+- Eigener Spielstand je Welt und eigener Offline-Speicher. Das Fußballspiel bleibt davon unberührt.
 - `npm run dev:welt` startet den Entwicklungsserver, `npm run build:welt-datei` baut eine einzelne HTML-Datei.
 
 ## Entwickeln

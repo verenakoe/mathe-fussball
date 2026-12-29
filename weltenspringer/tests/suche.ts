@@ -1,11 +1,12 @@
-import { BODEN, GEHEIM, LEVEL as L, RAUM_BREITE } from '../src/level';
+import { BODEN, type Level } from '../src/level';
 import { DT, neueFigur, schritt, type Ereignis, type Figur } from '../src/physik';
 
-const HALTEN = 8, PHASEN = 5, ALLE_OFFEN = L.raeume.map(() => true);
+const HALTEN = 8, PHASEN = 5;
 const TASTEN = [-1, 0, 1].flatMap((d) => [false, true].map((j) => ({ d, j })));
 
 /** Durchsucht mit der echten Physik alle erreichbaren Bewegungen einer Strecke, in groben Schritten. */
-export function suche(k: number) {
+export function suche(L: Level, k: number) {
+  const ALLE_OFFEN = L.raeume.map(() => true);
   const von = L.abschnitte[k], bis = L.raeume[k] + 1.5;
   const hier = (p: { x: number }) => p.x >= von && p.x < bis;
   const bahn = L.fahrend.find(hier)?.dauer ?? 0;
@@ -47,4 +48,3 @@ export function suche(k: number) {
     fehlendeTropfen: tropfenHier.filter((t) => !tropfen.has(t.i)), fehlendeSterne: sterneHier.filter((t) => !sterne.has(t.i)),
   };
 }
-export { GEHEIM, L, RAUM_BREITE };

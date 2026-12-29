@@ -4,19 +4,21 @@ import '@fontsource/grandstander/latin-700.css';
 import '@fontsource/grandstander/latin-800.css';
 import './style.css';
 import { f as zahl } from '../../src/core/format';
-import type { Block } from '../../src/core/typen';
+import type { Aufgabe, Block } from '../../src/core/typen';
 import { h, knopf, svg } from '../../src/ui/dom';
 import { zeichneRaster } from '../../src/ui/raster';
-import { BODEN, GEHEIM, LEVEL as L, RAEUME, RAUM_BREITE, TASTEN, TASTE_Y, raumBei } from './level';
+import { BODEN, GEHEIM, LEVELS, RAEUME, RAUM_BREITE, TASTEN, TASTE_Y, WELT_IDS, raumBei, wahlBloecke, ziffernBloecke, type Bloecke, type WeltId } from './level';
 import { DT, neueFigur, schritt, type Ereignis, type Steuerung } from './physik';
-import { Rechnung, aufgabeFuer } from './raum';
-import { ARTEN, STERNE_GESAMT, lade, mitLauf, neuerLauf, speichere, sterneVon, type Lauf } from './stand';
+import { Rechnung, WELTEN, aufgabeFuer } from './raum';
+import { gesamtBuch, hatBegonnen, lade, mitLauf, neuerLauf, speichere, sterneGesamt, sterneVon, zeileVon, type Lauf } from './stand';
 import { ton, tonAn } from './ton';
-import { Maler, type Funke, type Szene } from './zeichnen';
+import { Maler, type Funke, type RaumBild, type Szene } from './zeichnen';
 
 const stand = lade();
 tonAn(stand.ton);
-let lauf: Lauf = stand.lauf;
+let welt: WeltId = WELT_IDS.find((w) => hatBegonnen(stand.laeufe[w]) && !stand.laeufe[w]!.fertig) ?? 'tinte';
+let L = LEVELS[welt];
+let lauf: Lauf = (stand.laeufe[welt] ??= neuerLauf(welt));
 
 const leinwand = h('canvas', { 'aria-label': 'Spielfeld' });
 const maler = new Maler(leinwand);
@@ -28,7 +30,7 @@ const sprungKnopf = h('div', { class: 'sprung', 'aria-hidden': 'true' }, pfeil()
 document.getElementById('app')!.append(leinwand, pad, sprungKnopf, anzeige, heft, blende);
 
 function pfeil() { return svg('svg', { viewBox: '0 0 24 24' }, svg('path', { d: 'M15 4 7 12l8 8' })); }
-const bild = (art: 'stern' | 'tropfen') => svg('svg', { viewBox: '0 0 24 24', class: 'bild ' + art }, svg('path', { d: art === 'stern' ? 'M12 2l3 6.6 7.1.8-5.3 4.9 1.5 7.1L12 17.8 5.7 21.4l1.5-7.1L1.9 9.4 9 8.6z' : 'M12 2c2 4.5 7 8 7 13a7 7 0 01-14 0c0-5 5-8.500 7-13z' }));
+const bild_ = (art: 'stern' | 'tropfen') => svg('svg', { viewBox: '0 0 24 24', class: 'bild ' + art }, svg('path', { d: art === 'stern' ? 'M12 2l3 6.6 7.1.8-5.3 4.9 1.5 7.1L12 17.8 5.7 21.4l1.5-7.1L1.9 9.4 9 8.6z' : 'M12 2c2 4.5 7 8 7 13a7 7 0 01-14 0c0-5 5-8.500 7-13z' }));
 
 /* ---------- Zustand ---------- */
 
@@ -39,8 +41,8 @@ let tropfen = new Set(lauf.tropfen), sterne = new Set(lauf.sterne);
 let geloest: (number | null)[] = lauf.ergebnisse.map((e) => (e ? 99 : null));
 const rechnungen = new Map<number, Rechnung>();
 let raum = -1, gezeigt = false, meldung = '', richtigBis = 0;
-const stoss: number[] = TASTEN.map(() => 0);
-const gewackelt: number[] = L.kleckse.map(() => 9);
+const stoss: number[] = Array(16).fill(0);
+let gewackelt: number[] = L.kleckse.map(() => 9);
 const funken: Funke[] = [];
 let pause = true, jubel = false, ungespeichert = false;
 const st: Steuerung = { links: false, rechts: false, sprung: false, sprungNeu: false };
@@ -48,7 +50,7 @@ const st: Steuerung = { links: false, rechts: false, sprung: false, sprungNeu: f
 function sichere() {
   lauf.tropfen = [...tropfen]; lauf.sterne = [...sterne];
   lauf.x = figur.sicherX; lauf.y = figur.sicherY;
-  stand.lauf = lauf; speichere(stand); ungespeichert = false;
+  stand.laeufe[welt] = lauf; speichere(stand); ungespeichert = false;
 }
 
 function streue(x: number, y: number, n: number, art: Funke['art'], farben: string[], kraft = 5) {
@@ -63,8 +65,25 @@ const BUNT = ['#ff7352', '#ffac14', '#2fbd73', '#12abc4', '#3f7cf5', '#9258ee', 
 
 function rechnung(k: number): Rechnung {
   let r = rechnungen.get(k);
-  if (!r) { r = new Rechnung(aufgabeFuer(lauf.startwert, k)); rechnungen.set(k, r); }
+  if (!r) { r = new Rechnung(aufgabeFuer(welt, lauf.startwert, k)); rechnungen.set(k, r); }
   return r;
+}
+/** Wo die Blöcke eines Raums hängen: zwölf Ziffernblöcke oder eine Wolke je Teilstrich. */
+function bloecke(k: number): Bloecke {
+  const w = rechnung(k).wolken;
+  return w ? wahlBloecke(L.raeume[k], w.n) : ziffernBloecke(L.raeume[k]);
+}
+function bild(k: number): RaumBild {
+  const r = rechnung(k), w = r.wolken;
+  return { ...bloecke(k), wolken: w && { marken: w.marken, falsch: r.falsch, richtig: geloest[k] !== null || (k === raum && gezeigt) ? w.richtig : null } };
+}
+function skizze(s: NonNullable<Aufgabe['skizze']>) {
+  const quadrat = s.oben === s.seite, b = quadrat ? 96 : 170, x = 60, y = 8, hoehe = 84;
+  return svg('svg', { viewBox: '0 0 330 122', class: 'skizze', role: 'img', 'aria-label': `Skizze: ${s.oben} und ${s.seite}` },
+    svg('path', { d: `M${x} ${y}V${y + hoehe}H${x + b}V${y}` + (s.offen ? '' : 'Z'), class: 'rand' }),
+    s.offen ? svg('path', { d: `M${x} ${y}H${x + b}`, class: 'offen' }) : null,
+    s.offen ? svg('text', { x: x + b / 2, y: y + 22 }, 'Mauer') : null,
+    svg('text', { x: x + b / 2, y: y + hoehe + 24 }, s.oben), svg('text', { x: x + b + 10, y: y + hoehe / 2 + 7, class: 'links' }, s.seite));
 }
 
 function zeigeLoesung(bloecke: Block[]) {
@@ -79,29 +98,39 @@ function maleHeft() {
   const sichtbar = raum >= 0 && (geloest[raum] === null || zeit < richtigBis);
   heft.hidden = !sichtbar;
   if (!sichtbar) return;
-  const r = rechnung(raum), a = r.aufgabe;
-  const platz = (TASTE_Y - maler.oben) * maler.s - 16;
+  const r = rechnung(raum), a = r.aufgabe, e = a.eingabe;
+  // Über den Wolken steht der Zahlenstrahl, er muss frei bleiben
+  const platz = (TASTE_Y - (r.wolken ? 1.75 : 0) - maler.oben) * maler.s - 16;
   heft.style.maxHeight = `${platz}px`;
   const reihen = (a.raster?.reihen ?? 0) + 1;
   heft.style.setProperty('--k', `${Math.max(20, Math.min(52, (platz - 96) / reihen))}px`);
-  const kopf = raum === GEHEIM ? 'Versteckter Raum: Zahlenrätsel' : `Raum ${raum + 1} von ${RAEUME}: Welche Ziffern hat die Tinte verdeckt?`;
+  const art = WELTEN[welt].raeume[raum][0], name = WELTEN[welt].arten.find((x) => x[0] === art)![1];
+  const kopf = raum === GEHEIM ? `Versteckter Raum: ${name}` : e.art === 'klecks' ? `Raum ${raum + 1} von ${RAEUME}: Welche Ziffern hat die Tinte verdeckt?` : `Raum ${raum + 1} von ${RAEUME}: ${name}`;
   if (geloest[raum] !== null) {
-    heft.replaceChildren(h('p', { class: 'kopf' }, kopf), h('p', { class: 'gross gut' }, 'Richtig!'), h('p', { class: 'hinweis' }, raum === GEHEIM ? 'Ein Extrastern für dich. Durch den Strudel kommst du zurück.' : 'Der Türklecks ist weg. Die Farbe ist zurück.'));
+    heft.replaceChildren(h('p', { class: 'kopf' }, kopf), h('p', { class: 'gross gut' }, 'Richtig!'), h('p', { class: 'hinweis' }, raum === GEHEIM ? 'Ein Extrastern für dich. Durch den Strudel kommst du zurück.' : 'Der Weg ist frei. Die Farbe ist zurück.'));
     return;
   }
   if (gezeigt) {
-    heft.replaceChildren(h('p', { class: 'kopf' }, 'So geht der Rechenweg'), zeigeLoesung(a.loesung),
-      knopf('Weiter', weiter, 'knopf'));
+    heft.replaceChildren(h('p', { class: 'kopf' }, r.wolken ? 'Die richtige Wolke ist jetzt grün' : 'So geht der Rechenweg'), zeigeLoesung(a.loesung), knopf('Weiter', weiter, 'knopf'));
     return;
   }
   const teile: (Node | string)[] = [h('p', { class: 'kopf' }, kopf)];
-  if (a.raster && a.eingabe.art === 'klecks') {
-    const k = a.eingabe.kleckse;
+  let hinweis: string;
+  if (a.raster && e.art === 'klecks') {
+    const k = e.kleckse;
     teile.push(zeichneRaster(a.raster, { kleckse: new Map(k.map((z, i) => [z, r.eingaben[i]])), gewaehlt: k[r.aktiv], tippe: (z) => { r.aktiv = k.indexOf(z); ton('block'); maleHeft(); } }));
+    hinweis = 'Spring von unten gegen eine Ziffer. Der gelb umrandete Klecks bekommt sie. OK prüft.';
+  } else if (r.wolken) {
+    teile.push(...a.text.map((t) => h('p', { class: 'angabe' }, t)));
+    hinweis = 'Die gelb umrandete Wolke ist genau über dir.';
   } else {
-    teile.push(...a.text.map((t) => h('p', { class: 'angabe' }, t)), h('p', { class: 'zahlfeld' }, r.eingaben[0] ? zahl(Number(r.eingaben[0])) : '\u00a0'));
+    const einheit = e.art === 'zahlen' ? e.felder[0].nach : undefined;
+    const angabe = h('div', { class: 'angaben' }, a.text.map((t) => h('p', { class: 'angabe' + (a.text.join('').length < 22 ? ' riesig' : '') }, t)));
+    teile.push(a.skizze ? h('div', { class: 'mitskizze' }, angabe, skizze(a.skizze)) : angabe,
+      h('p', { class: 'eingabe' }, h('span', { class: 'zahlfeld' }, r.eingaben[0] ? zahl(Number(r.eingaben[0])) : '\u00a0'), einheit ? h('span', { class: 'einheit' }, einheit) : null));
+    hinweis = 'Spring von unten gegen die Ziffern. OK prüft.' + (a.papier ? ' Papier ist erlaubt.' : '');
   }
-  teile.push(h('p', { class: 'hinweis' + (meldung ? ' wichtig' : ''), role: 'status' }, meldung || (a.eingabe.art === 'klecks' ? 'Spring von unten gegen eine Ziffer. Der gelb umrandete Klecks bekommt sie. OK prüft.' : 'Spring von unten gegen die Ziffern. OK prüft. Papier ist erlaubt.')));
+  teile.push(h('p', { class: 'hinweis' + (meldung ? ' wichtig' : ''), role: 'status' }, meldung || hinweis));
   heft.replaceChildren(...teile);
 }
 
@@ -116,12 +145,13 @@ function weiter() { if (raum >= 0 && gezeigt) loese(raum, 'zeigen'); }
 function taste(n: number) {
   if (raum < 0 || geloest[raum] !== null) return;
   stoss[n] = 0.001;
-  if (gezeigt) { if (TASTEN[n] === 'ok') weiter(); return; }
-  const r = rechnung(raum), folge = r.druecke(TASTEN[n]);
+  const r = rechnung(raum);
+  if (gezeigt) { if (!r.wolken && TASTEN[n] === 'ok') weiter(); return; }
+  const folge = r.wolken ? r.waehle(n) : r.druecke(TASTEN[n]);
   ton(folge === 'nochmal' || folge === 'unvollstaendig' ? 'falsch' : 'block');
   if (folge === 'richtig') return loese(raum, 'richtig');
   if (folge === 'zeigen') { gezeigt = true; meldung = ''; }
-  else if (folge === 'nochmal') meldung = 'Das stimmt noch nicht. Rechne in Ruhe nach, du hast einen zweiten Versuch.';
+  else if (folge === 'nochmal') meldung = r.wolken ? 'Das war nicht die richtige Wolke. Schau noch einmal genau, du hast einen zweiten Versuch.' : 'Das stimmt noch nicht. Rechne in Ruhe nach, du hast einen zweiten Versuch.';
   else if (folge === 'unvollstaendig') meldung = r.aufgabe.eingabe.art === 'klecks' ? 'Unter einem Klecks fehlt noch eine Ziffer.' : 'Gib zuerst eine Zahl ein.';
   else if (folge === 'eingabe') meldung = '';
   maleHeft();
@@ -131,8 +161,9 @@ function taste(n: number) {
 
 function maleAnzeige() {
   anzeige.replaceChildren(
-    h('span', { class: 'wert' }, bild('stern'), `${sterneVon(lauf)} von ${STERNE_GESAMT}`),
-    h('span', { class: 'wert' }, bild('tropfen'), `${tropfen.size}`),
+    h('span', { class: 'wert' }, bild_('stern'), `${sterneVon(lauf)} von ${sterneGesamt(welt)}`),
+    h('span', { class: 'wert' }, bild_('tropfen'), `${tropfen.size}`),
+    knopf('Welten', () => { sichere(); zeigeKarte(); }, 'klein'),
     knopf('Buch', () => zeigeBuch(), 'klein'),
   );
 }
@@ -145,60 +176,78 @@ function tafel(titel: string, ...inhalt: (Node | string | null)[]) {
 }
 function zu() { blende.classList.remove('offen'); blende.replaceChildren(); pause = false; }
 
-function zeigeStart() {
-  const laeuft = lauf.ergebnisse.some((e) => e) || tropfen.size > 0;
+/** Lädt eine Welt mit ihrem gespeicherten Durchgang. Ein fertiger Durchgang wandert ins Buch, dann beginnt ein neuer. */
+function betrete(w: WeltId) {
+  welt = w; L = LEVELS[w];
+  let l = stand.laeufe[w];
+  if (l?.fertig) { stand.buch = mitLauf(stand.buch, w, l); l = undefined; }
+  lauf = l ?? neuerLauf(w);
+  figur = neueFigur(lauf.x, lauf.y);
+  tropfen = new Set(lauf.tropfen); sterne = new Set(lauf.sterne); geloest = lauf.ergebnisse.map((e) => (e ? 99 : null));
+  gewackelt = L.kleckse.map(() => 9);
+  rechnungen.clear(); raum = -1; gezeigt = false; meldung = ''; richtigBis = 0; jubel = false; funken.length = 0;
+  kamera = zielKamera();
+  sichere(); maleAnzeige(); maleHeft();
+}
+
+function zeigeKarte() {
+  const b = gesamtBuch(stand);
+  const karten = WELT_IDS.map((w, i) => {
+    const l = stand.laeufe[w], laeuft = hatBegonnen(l) && !l!.fertig, rekord = b.welten[w];
+    const zustand = laeuft ? `Läuft: ${sterneVon(l!)} von ${sterneGesamt(w)} Sternen` : rekord.runden ? `Beste Runde: ${rekord.sterne} von ${sterneGesamt(w)} Sternen` : 'Noch nicht gespielt';
+    return h('button', { type: 'button', class: `weltkarte ${w}`, onclick: () => { ton('tropfen'); if (w !== welt || lauf.fertig) betrete(w); zu(); } },
+      h('span', { class: 'nr' }, `Welt ${i + 1}`), h('strong', {}, WELTEN[w].name), h('span', { class: 'stoff' }, WELTEN[w].stoff), h('span', { class: 'zustand' }, zustand));
+  });
   tafel('Weltenspringer',
-    h('p', { class: 'unter' }, 'Welt 1: Die Tintenhöhle'),
-    h('p', {}, 'Die Tinte hat alle Farben verschluckt und Ziffern in den Rechnungen verdeckt. Finde die Ziffern, dann wird die Höhle wieder bunt.'),
+    h('div', { class: 'welten' }, karten),
     h('ul', { class: 'regeln' },
       h('li', {}, 'Links unten läufst du, rechts unten springst du. Lang drücken springt höher.'),
-      h('li', {}, 'Auf schlafenden Klecksen hüpfst du besonders hoch.'),
-      h('li', {}, 'Fällst du in die Tinte, trägt dich eine Wolke zurück.'),
-      h('li', {}, 'Im Rechenraum springst du von unten gegen die Ziffern. Papier ist erlaubt.')),
-    h('div', { class: 'reihe' }, knopf(laeuft ? 'Weiterspielen' : 'Los geht’s', () => { ton('tropfen'); zu(); }, 'knopf'), knopf('Statistikbuch', () => zeigeBuch(zeigeStart), 'knopf zweit')));
+      h('li', {}, 'Fällst du hinunter, trägt dich eine Wolke zurück.'),
+      h('li', {}, 'Im Rechenraum springst du von unten gegen die Blöcke. Papier ist erlaubt.')),
+    h('div', { class: 'reihe' }, knopf('Statistikbuch', () => zeigeBuch(zeigeKarte), 'knopf zweit')));
 }
 
 function zeigeBuch(zurueck: () => void = zu) {
-  const b = mitLauf(stand.buch, lauf);
-  const zeilen = ARTEN.map(([art, name]) => {
-    const z = b.aufgaben[art], n = z.erster + z.zweiter + z.gezeigt;
-    return h('tr', {}, h('th', {}, name), h('td', {}, n), h('td', {}, z.erster), h('td', {}, z.zweiter), h('td', {}, z.gezeigt), h('td', {}, n ? `${Math.round((100 * z.erster) / n)} %` : '–'));
-  });
+  const b = gesamtBuch(stand);
+  const zeilen = WELT_IDS.flatMap((w) => [
+    h('tr', { class: 'gruppe' }, h('th', { colspan: 6 }, WELTEN[w].name)),
+    ...WELTEN[w].arten.map(([art, name]) => {
+      const z = zeileVon(b, art), n = z.erster + z.zweiter + z.gezeigt;
+      return h('tr', {}, h('th', {}, name), h('td', {}, n), h('td', {}, z.erster), h('td', {}, z.zweiter), h('td', {}, z.gezeigt), h('td', {}, n ? `${Math.round((100 * z.erster) / n)} %` : '–'));
+    }),
+  ]);
   const wert = (name: string, w: string | number) => h('div', { class: 'kennzahl' }, h('strong', {}, w), h('span', {}, name));
   let sicher = false;
-  const neu = knopf('Neue Runde mit neuen Aufgaben', () => {
+  const neu = knopf(`Neue Runde: ${WELTEN[welt].name}`, () => {
     if (!sicher && !lauf.fertig) { sicher = true; neu.textContent = 'Wirklich? Diese Runde beginnt von vorn'; return; }
     neueRunde();
   }, 'knopf zweit');
   tafel('Statistikbuch',
-    h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ['Rechenart', 'Aufgaben', '1. Versuch', '2. Versuch', 'Rechenweg gezeigt', 'Quote 1. Versuch'].map((t) => h('th', {}, t)))), h('tbody', {}, zeilen))),
+    h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ['Aufgabenart', 'Aufgaben', '1. Versuch', '2. Versuch', 'Rechenweg gezeigt', 'Quote 1. Versuch'].map((t) => h('th', {}, t)))), h('tbody', {}, zeilen))),
     h('div', { class: 'kennzahlen' },
-      wert('fertige Runden', b.laeufe), wert('Sterne, beste Runde', `${b.meisteSterne} von ${STERNE_GESAMT}`), wert('Tropfen, beste Runde', `${b.meisteTropfen} von ${L.tropfen.length}`), wert('Tropfen gesamt', zahl(b.tropfen)),
-      wert('Sprünge', zahl(b.spruenge)), wert('gelaufene Kästchen', zahl(Math.round(b.kaestchen))), wert('Klecks-Hüpfer', zahl(b.hopp)), wert('Wolkenfahrten', zahl(b.wolken))),
-    h('div', { class: 'reihe' }, knopf('Zurück', zurueck, 'knopf'), neu,
+      WELT_IDS.map((w) => wert(`${WELTEN[w].name}: Sterne in der besten Runde, ${b.welten[w].runden} ${b.welten[w].runden === 1 ? 'fertige Runde' : 'fertige Runden'}`, `${b.welten[w].sterne} von ${sterneGesamt(w)}`)),
+      wert('Tropfen gesamt', zahl(b.tropfen)), wert('Sprünge', zahl(b.spruenge)), wert('gelaufene Kästchen', zahl(Math.round(b.kaestchen))), wert('Wolkenfahrten', zahl(b.wolken))),
+    h('div', { class: 'reihe' }, knopf('Zurück', zurueck, 'knopf'), zurueck === zu ? neu : null,
       knopf(stand.ton ? 'Ton aus' : 'Ton ein', () => { stand.ton = !stand.ton; tonAn(stand.ton); speichere(stand); zeigeBuch(zurueck); }, 'knopf zweit')));
 }
 
 function zeigeZiel() {
   const selbst = lauf.ergebnisse.filter((e) => e && e !== 'gezeigt').length, erster = lauf.ergebnisse.filter((e) => e === 'erster').length;
   const geheim = lauf.ergebnisse[GEHEIM];
-  tafel('Die Höhle ist wieder bunt!',
+  tafel(`${WELTEN[welt].name} geschafft!`,
     h('div', { class: 'kennzahlen' },
-      h('div', { class: 'kennzahl' }, h('strong', {}, `${sterneVon(lauf)} von ${STERNE_GESAMT}`), h('span', {}, 'Sterne')),
+      h('div', { class: 'kennzahl' }, h('strong', {}, `${sterneVon(lauf)} von ${sterneGesamt(welt)}`), h('span', {}, 'Sterne')),
       h('div', { class: 'kennzahl' }, h('strong', {}, `${tropfen.size} von ${L.tropfen.length}`), h('span', {}, 'Tropfen')),
       h('div', { class: 'kennzahl' }, h('strong', {}, `${selbst} von ${RAEUME + 1}`), h('span', {}, `Aufgaben selbst gelöst, ${erster} beim 1. Versuch`)),
       h('div', { class: 'kennzahl' }, h('strong', {}, minuten(lauf.sekunden)), h('span', {}, `${lauf.spruenge} Sprünge, ${lauf.wolken} Wolkenfahrten`))),
-    h('p', {}, geheim ? 'Du hast auch den versteckten Raum gefunden.' : 'Irgendwo in der Höhle gibt es noch einen versteckten Raum mit einem Zahlenrätsel.'),
-    h('div', { class: 'reihe' }, knopf('Neue Runde mit neuen Aufgaben', neueRunde, 'knopf'), knopf('Statistikbuch', () => zeigeBuch(zeigeZiel), 'knopf zweit')));
+    h('p', {}, geheim ? 'Du hast auch den versteckten Raum gefunden.' : 'Irgendwo in dieser Welt gibt es noch einen versteckten Raum mit einer Extra-Aufgabe.'),
+    h('div', { class: 'reihe' }, knopf('Zu den Welten', zeigeKarte, 'knopf'), knopf('Neue Runde mit neuen Aufgaben', neueRunde, 'knopf zweit'), knopf('Statistikbuch', () => zeigeBuch(zeigeZiel), 'knopf zweit')));
 }
 
 function neueRunde() {
-  stand.buch = mitLauf(stand.buch, lauf);
-  lauf = neuerLauf();
-  figur = neueFigur(lauf.x, lauf.y); kamera = figur.x;
-  tropfen = new Set(); sterne = new Set(); geloest = lauf.ergebnisse.map(() => null);
-  rechnungen.clear(); raum = -1; gezeigt = false; meldung = ''; jubel = false; funken.length = 0;
-  sichere(); maleAnzeige(); maleHeft(); zu();
+  stand.buch = mitLauf(stand.buch, welt, lauf);
+  delete stand.laeufe[welt];
+  betrete(welt); zu();
 }
 
 /* ---------- Ablauf ---------- */
@@ -207,9 +256,9 @@ function ereignis(e: Ereignis) {
   switch (e.art) {
     case 'sprung': lauf.spruenge++; quetschTempo = -3.2; ton('sprung'); streue(figur.x, figur.y, 4, 'staub', ['#fff'], 1.2); break;
     case 'landung': if (e.wucht > 5) { quetschTempo = Math.min(4.5, e.wucht * 0.26); streue(figur.x, figur.y, 5, 'staub', ['#fff'], 1.6); } break;
-    case 'hopp': lauf.hopp++; gewackelt[e.i] = 0; quetschTempo = -4.5; ton('hopp'); streue(figur.x, figur.y, 10, 'punkt', ['#6b52e8', '#a99cff'], 5); break;
+    case 'hopp': lauf.hopp++; gewackelt[e.i] = 0; quetschTempo = -4.5; ton('hopp'); streue(figur.x, figur.y, 10, 'punkt', ['#fff', '#ffe07a'], 5); break;
     case 'stoss': taste(e.taste); break;
-    case 'wolke': lauf.wolken++; ton('wolke'); streue(figur.x, 12, 14, 'punkt', ['#5a49e0', '#a99cff'], 6); break;
+    case 'wolke': lauf.wolken++; ton('wolke'); streue(figur.x, 12, 14, 'punkt', welt === 'tinte' ? ['#5a49e0', '#a99cff'] : ['#fff', '#dfe9ff'], 6); break;
     case 'abgesetzt': break;
   }
 }
@@ -231,7 +280,7 @@ function zielKamera() {
 function tick() {
   zeit += DT; lauf.sekunden += DT;
   const vorher = figur.x;
-  schritt(L, figur, st, zeit, geloest.map((g) => g !== null), ereignis);
+  schritt(L, figur, st, zeit, geloest.map((g) => g !== null), ereignis, bloecke);
   st.sprungNeu = false;
   if (!figur.wolke) lauf.kaestchen += Math.abs(figur.x - vorher);
 
@@ -279,7 +328,7 @@ function bildlauf(jetzt: number) {
     if (ungespeichert && sicherIn <= 0 && figur.boden) { sichere(); sicherIn = 3; }
   }
   bewege(dt);
-  const z: Szene = { l: L, t: zeit, figur, x: figur.x, y: figur.y, quetsch, geloest, raum, tropfen, sterne, stoss, gewackelt, funken, jubel };
+  const z: Szene = { welt, bild, l: L, t: zeit, figur, x: figur.x, y: figur.y, quetsch, geloest, raum, tropfen, sterne, stoss, gewackelt, funken, jubel };
   maler.zeichne(z, kamera);
   requestAnimationFrame(bildlauf);
 }
@@ -330,10 +379,10 @@ addEventListener('pagehide', sichere);
 const passeAn = () => { maler.passeAn(); kamera = zielKamera(); maleHeft(); };
 addEventListener('resize', passeAn);
 
-passeAn(); maleAnzeige(); zeigeStart();
+passeAn(); maleAnzeige(); zeigeKarte();
 void Promise.all([document.fonts.load('700 40px Andika'), document.fonts.load('800 40px Grandstander')]).catch(() => undefined);
 requestAnimationFrame(bildlauf);
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol.startsWith('http')) void navigator.serviceWorker.register('./sw.js').catch(() => undefined);
 // Für Tests im Browser
-if (import.meta.env.DEV || location.hash === '#test') Object.assign(window, { spiel: { get figur() { return figur; }, get lauf() { return lauf; }, L, rechnung, springeZu, taste } });
+if (import.meta.env.DEV || location.hash === '#test') Object.assign(window, { spiel: { get figur() { return figur; }, get lauf() { return lauf; }, get L() { return L; }, get welt() { return welt; }, rechnung, bloecke, springeZu, taste, betrete } });
