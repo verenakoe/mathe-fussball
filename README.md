@@ -6,6 +6,16 @@ Ein Lernspiel für den Browser: Mathematik der 4. Klasse Volksschule (Österreic
 - Läuft nach dem ersten Laden auch offline.
 - Alle Aufgaben werden erzeugt und vor dem Anzeigen von einem unabhängigen Löser geprüft.
 
+## Weltenspringer (Prototyp)
+
+Ein zweites Spiel aus demselben Stoff liegt im Ordner `weltenspringer/` und erscheint unter dem Pfad `/weltenspringer/`: ein Jump-and-Run ohne Gefahren. Fertig ist die erste Welt, die Tintenhöhle mit schriftlichem Rechnen.
+
+- Die Aufgaben kommen aus den Generatoren des Fußballspiels und laufen durch denselben Löser.
+- `weltenspringer/src/level.ts`: Aufbau der Höhle. `physik.ts`: Bewegung, mit den Stellschrauben für das Sprunggefühl in `GEFUEHL`.
+- Die Tests spielen jede Strecke mit der echten Physik durch und prüfen, dass Rechenraum, Tropfen und Sterne erreichbar sind.
+- Eigener Spielstand und eigener Offline-Speicher. Das Fußballspiel bleibt davon unberührt.
+- `npm run dev:welt` startet den Entwicklungsserver, `npm run build:welt-datei` baut eine einzelne HTML-Datei.
+
 ## Entwickeln
 
 ```
